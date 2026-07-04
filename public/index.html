@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Advanced Real-Time Chat</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #f0f2f5;
+    margin: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+  }
+
+  /* ---------- Auth screen ---------- */
+  #auth-screen {
+    background: white;
+    padding: 40px;
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    text-align: center;
+    width: 320px;
+  }
+  #auth-screen h2 { margin-top: 0; color: #333; }
+  #auth-screen input {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 15px;
+  }
+  #auth-screen button {
+    width: 100%;
+    padding: 10px;
+    border: none;
+    background: #4361ee;
+    color: white;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 15px;
+    margin-top: 4px;
+  }
+  #auth-screen button:hover { background: #3a53d0; }
+  #auth-toggle { margin-top: 14px; font-size: 13px; color: #4361ee; cursor: pointer; }
+  #auth-error { color: #e63946; font-size: 13px; margin-top: 8px; min-height: 16px; }
+
+  /* ---------- Main app layout ---------- */
+  #app {
+    display: none;
+    width: 850px;
+    height: 620px;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    overflow: hidden;
+  }
+  #app.visible { display: flex; }
+
+  /* Sidebar */
+  #sidebar {
+    width: 230px;
+    background: #202531;
+    color: white;
+    display: flex;
+    flex-direction: column;
+  }
+  #sidebar-header {
+    padding: 16px;
+    font-weight: bold;
+    border-bottom: 1px solid #333a4a;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .sidebar-section { padding: 12px 16px 4px; font-size: 11px; text-transform: uppercase; color: #8b93a7; }
+  .sidebar-list { flex: 0 0 auto; overflow-y: auto; max-height: 180px; }
+  .sidebar-item {
+    padding: 8px 16px;
+    cursor: pointer;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sidebar-item:hover { background: #2a3040; }
+  .sidebar-item.active { background: #4361ee; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #4caf50; display: inline-block; }
+  #new-room-form { padding: 8px 16px; display: flex; gap: 4px; }
+  #new-room-input {
+    flex: 1; padding: 6px; border-radius: 4px; border: none; font-size: 12px;
+  }
+  #new-room-form button {
+    background: #4361ee; color: white; border: none; border-radius: 4px; padding: 6px 8px; cursor: pointer; font-size: 12px;
+  }
+
+  /* Chat area */
+  #chat-area { flex: 1; display: flex; flex-direction: column; }
+  #chat-header {
+    background: #4361ee;
+    color: white;
+    padding: 16px;
+  }
+  #chat-header h3 { margin: 0; font-size: 17px; }
+
+  #messages { flex: 1; padding: 14px; overflow-y: auto; background: #f7f8fa; }
+  .message { margin-bottom: 10px; max-width: 70%; padding: 8px 12px; border-radius: 14px; font-size: 14px; line-height: 1.4; word-wrap: break-word; }
+  .message.own { background: #4361ee; color: white; margin-left: auto; border-bottom-right-radius: 4px; }
+  .message.other { background: #e4e6eb; color: #111; margin-right: auto; border-bottom-left-radius: 4px; }
+  .message .sender { font-size: 11px; font-weight: bold; opacity: 0.7; display: block; margin-bottom: 2px; }
+  .message img { max-width: 200px; border-radius: 8px; display: block; margin-top: 4px; }
+  .message a.file-link { color: inherit; text-decoration: underline; }
+
+  #typing-indicator { font-size: 12px; color: #888; padding: 0 14px; height: 18px; }
+
+  #input-area { display: flex; align-items: center; border-top: 1px solid #eee; padding: 10px; gap: 8px; }
+  #message-input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 20px; font-size: 14px; outline: none; }
+  #file-input { display: none; }
+  #file-btn, #send-btn {
+    padding: 10px 14px; border: none; background: #4361ee; color: white; border-radius: 20px; cursor: pointer;
+  }
+  #file-btn:hover, #send-btn:hover { background: #3a53d0; }
+</style>
+</head>
+<body>
+
+  <!-- ===== Auth screen (Login / Signup) ===== -->
+  <div id="auth-screen">
+    <h2 id="auth-title">🔐 Log In</h2>
+    <input id="auth-username" type="text" placeholder="Username" />
+    <input id="auth-password" type="password" placeholder="Password" />
+    <button id="auth-submit-btn">Log In</button>
+    <div id="auth-error"></div>
+    <div id="auth-toggle">Don't have an account? Sign up</div>
+  </div>
+
+  <!-- ===== Main chat app ===== -->
+  <div id="app">
+    <div id="sidebar">
+      <div id="sidebar-header">
+        <span id="me-label"></span>
+        <button id="logout-btn" style="background:none;border:none;color:#8b93a7;cursor:pointer;font-size:12px;">Logout</button>
+      </div>
+
+      <div class="sidebar-section">Rooms</div>
+      <div id="rooms-list" class="sidebar-list"></div>
+      <form id="new-room-form">
+        <input id="new-room-input" placeholder="New room name" />
+        <button type="submit">+</button>
+      </form>
+
+      <div class="sidebar-section">Online users (click to DM)</div>
+      <div id="users-list" class="sidebar-list"></div>
+    </div>
+
+    <div id="chat-area">
+      <div id="chat-header"><h3 id="chat-title">#general</h3></div>
+      <div id="messages"></div>
+      <div id="typing-indicator"></div>
+      <div id="input-area">
+        <button id="file-btn">📎</button>
+        <input id="file-input" type="file" />
+        <input id="message-input" type="text" placeholder="Type a message..." autocomplete="off" />
+        <button id="send-btn">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    // ===================== STATE =====================
+    let token = localStorage.getItem('chat_token') || null;
+    let myUsername = localStorage.getItem('chat_username') || null;
+    let socket = null;
+    let currentTarget = { type: 'room', id: 'general' }; // what chat is currently open
+    let isSignupMode = false;
+    let pendingFile = null; // file selected but not yet sent
+
+    // ===================== ELEMENTS =====================
+    const authScreen = document.getElementById('auth-screen');
+    const appDiv = document.getElementById('app');
+    const authTitle = document.getElementById('auth-title');
+    const authUsername = document.getElementById('auth-username');
+    const authPassword = document.getElementById('auth-password');
+    const authSubmitBtn = document.getElementById('auth-submit-btn');
+    const authError = document.getElementById('auth-error');
+    const authToggle = document.getElementById('auth-toggle');
+    const meLabel = document.getElementById('me-label');
+    const logoutBtn = document.getElementById('logout-btn');
+    const roomsListEl = document.getElementById('rooms-list');
+    const usersListEl = document.getElementById('users-list');
+    const newRoomForm = document.getElementById('new-room-form');
+    const newRoomInput = document.getElementById('new-room-input');
+    const chatTitle = document.getElementById('chat-title');
+    const messagesDiv = document.getElementById('messages');
+    const typingIndicator = document.getElementById('typing-indicator');
+    const messageInput = document.getElementById('message-input');
+    const sendBtn = document.getElementById('send-btn');
+    const fileBtn = document.getElementById('file-btn');
+    const fileInput = document.getElementById('file-input');
+
+    // ===================== AUTH: SIGNUP/LOGIN TOGGLE =====================
+    authToggle.addEventListener('click', () => {
+      isSignupMode = !isSignupMode;
+      authTitle.textContent = isSignupMode ? '📝 Sign Up' : '🔐 Log In';
+      authSubmitBtn.textContent = isSignupMode ? 'Sign Up' : 'Log In';
+      authToggle.textContent = isSignupMode ? 'Already have an account? Log in' : "Don't have an account? Sign up";
+      authError.textContent = '';
+    });
+
+    authSubmitBtn.addEventListener('click', async () => {
+      const username = authUsername.value.trim();
+      const password = authPassword.value;
+      if (!username || !password) {
+        authError.textContent = 'Please fill in both fields';
+        return;
+      }
+      const endpoint = isSignupMode ? '/api/signup' : '/api/login';
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          authError.textContent = data.error || 'Something went wrong';
+          return;
+        }
+        token = data.token;
+        myUsername = data.username;
+        localStorage.setItem('chat_token', token);
+        localStorage.setItem('chat_username', myUsername);
+        startApp();
+      } catch (err) {
+        authError.textContent = 'Could not reach server';
+      }
+    });
+
+    logoutBtn.addEventListener('click', () => {
+      localStorage.removeItem('chat_token');
+      localStorage.removeItem('chat_username');
+      location.reload();
+    });
+
+    // ===================== START THE APP (after login) =====================
+    function startApp() {
+      authScreen.style.display = 'none';
+      appDiv.classList.add('visible');
+      meLabel.textContent = '👤 ' + myUsername;
+
+      socket = io({ auth: { token } });
+
+      socket.on('connect_error', (err) => {
+        // Token invalid/expired -> force logout
+        alert('Session expired, please log in again.');
+        logoutBtn.click();
+      });
+
+      socket.on('online-users', renderOnlineUsers);
+      socket.on('rooms-list', renderRoomsList);
+      socket.on('room-history', (data) => {
+        if (currentTarget.type === 'room' && currentTarget.id === data.room) {
+          renderMessages(data.messages);
+        }
+      });
+      socket.on('dm-history', (data) => {
+        if (currentTarget.type === 'dm' && currentTarget.id === data.withUser) {
+          renderMessages(data.messages);
+        }
+      });
+      socket.on('room-message', (msg) => {
+        if (currentTarget.type === 'room' && currentTarget.id === msg.room) {
+          appendMessage(msg);
+        }
+      });
+      socket.on('dm-message', (msg) => {
+        const otherPerson = msg.from === myUsername ? msg.to : msg.from;
+        if (currentTarget.type === 'dm' && currentTarget.id === otherPerson) {
+          appendMessage(msg);
+        }
+      });
+      socket.on('typing', (name) => { typingIndicator.textContent = `${name} is typing...`; });
+      socket.on('stop-typing', () => { typingIndicator.textContent = ''; });
+
+      socket.emit('get-rooms');
+      openRoom('general');
+    }
+
+    // ===================== ROOMS =====================
+    function renderRoomsList(rooms) {
+      roomsListEl.innerHTML = '';
+      rooms.forEach((room) => {
+        const el = document.createElement('div');
+        el.className = 'sidebar-item' + (currentTarget.type === 'room' && currentTarget.id === room ? ' active' : '');
+        el.textContent = '# ' + room;
+        el.addEventListener('click', () => openRoom(room));
+        roomsListEl.appendChild(el);
+      });
+    }
+
+    newRoomForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = newRoomInput.value.trim().toLowerCase();
+      if (!name) return;
+      socket.emit('create-room', name);
+      newRoomInput.value = '';
+    });
+
+    function openRoom(roomName) {
+      if (currentTarget.type === 'room' && currentTarget.id === roomName) return;
+      currentTarget = { type: 'room', id: roomName };
+      chatTitle.textContent = '# ' + roomName;
+      messagesDiv.innerHTML = '';
+      socket.emit('join-room', roomName);
+      socket.emit('get-rooms'); // refresh highlight
+    }
+
+    // ===================== ONLINE USERS / DMs =====================
+    function renderOnlineUsers(users) {
+      usersListEl.innerHTML = '';
+      users.filter(u => u !== myUsername).forEach((user) => {
+        const el = document.createElement('div');
+        el.className = 'sidebar-item' + (currentTarget.type === 'dm' && currentTarget.id === user ? ' active' : '');
+        el.innerHTML = `<span class="dot"></span> ${user}`;
+        el.addEventListener('click', () => openDM(user));
+        usersListEl.appendChild(el);
+      });
+    }
+
+    function openDM(username) {
+      if (currentTarget.type === 'dm' && currentTarget.id === username) return;
+      currentTarget = { type: 'dm', id: username };
+      chatTitle.textContent = '@ ' + username;
+      messagesDiv.innerHTML = '';
+      socket.emit('join-dm', username);
+    }
+
+    // ===================== MESSAGES =====================
+    function renderMessages(msgs) {
+      messagesDiv.innerHTML = '';
+      msgs.forEach(appendMessage);
+    }
+
+    function appendMessage(msg) {
+      const el = document.createElement('div');
+      el.classList.add('message', msg.from === myUsername ? 'own' : 'other');
+
+      let content = `<span class="sender">${msg.from === myUsername ? 'You' : msg.from}</span>`;
+      if (msg.text) content += escapeHtml(msg.text);
+      if (msg.fileUrl) {
+        const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(msg.fileUrl);
+        if (isImage) {
+          content += `<br><img src="${msg.fileUrl}" alt="shared image" />`;
+        } else {
+          content += `<br><a class="file-link" href="${msg.fileUrl}" target="_blank">📎 ${escapeHtml(msg.fileName || 'Download file')}</a>`;
+        }
+      }
+      el.innerHTML = content;
+      messagesDiv.appendChild(el);
+      messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // ===================== SENDING MESSAGES =====================
+    async function sendMessage() {
+      const text = messageInput.value.trim();
+      if (!text && !pendingFile) return;
+
+      let fileUrl = null, fileName = null;
+      if (pendingFile) {
+        const uploaded = await uploadFile(pendingFile);
+        if (uploaded) {
+          fileUrl = uploaded.fileUrl;
+          fileName = uploaded.fileName;
+        }
+        pendingFile = null;
+        fileInput.value = '';
+      }
+
+      if (currentTarget.type === 'room') {
+        socket.emit('room-message', { room: currentTarget.id, text, fileUrl, fileName });
+      } else {
+        socket.emit('dm-message', { to: currentTarget.id, text, fileUrl, fileName });
+      }
+      messageInput.value = '';
+      socket.emit('stop-typing', currentTarget.id);
+    }
+
+    async function uploadFile(file) {
+      const formData = new FormData();
+      formData.append('file', file);
+      try {
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + token },
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'Upload failed');
+          return null;
+        }
+        return data;
+      } catch (err) {
+        alert('Upload failed');
+        return null;
+      }
+    }
+
+    sendBtn.addEventListener('click', sendMessage);
+    messageInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
+
+    fileBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length > 0) {
+        pendingFile = fileInput.files[0];
+        messageInput.placeholder = `📎 ${pendingFile.name} attached - type a caption or just hit Send`;
+      }
+    });
+
+    // ===================== TYPING INDICATOR =====================
+    let typingTimeout;
+    messageInput.addEventListener('input', () => {
+      socket.emit('typing', currentTarget.id);
+      clearTimeout(typingTimeout);
+      typingTimeout = setTimeout(() => socket.emit('stop-typing', currentTarget.id), 1000);
+    });
+
+    // ===================== AUTO LOGIN IF TOKEN EXISTS =====================
+    if (token && myUsername) {
+      startApp();
+    }
+  </script>
+</body>
+</html>
